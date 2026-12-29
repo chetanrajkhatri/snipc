@@ -1,0 +1,20 @@
+# Compiled binaries & object files
+snipc
+snipc.exe
+*.o
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.out
+
+# Local runtime data (keep data/.gitkeep)
+data/links.db
+data/*.db
+data/*.tmp
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

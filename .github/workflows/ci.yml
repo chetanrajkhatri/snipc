@@ -1,0 +1,21 @@
+name: Build SnipC
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with GCC (strict warnings)
+        run: make
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with MinGW-w64
+        run: gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o snipc.exe src/main.c src/http.c src/router.c src/store.c src/util.c -lws2_32
