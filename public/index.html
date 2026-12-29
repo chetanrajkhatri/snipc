@@ -13,6 +13,7 @@
         <a class="wordmark" href="/">SnipC</a>
         <nav class="nav" aria-label="Primary">
           <button type="button" class="nav-link active" data-view="links">Links</button>
+          <button type="button" class="nav-link" data-view="qr">QR</button>
           <button type="button" class="nav-link" data-view="analytics">Analytics</button>
           <button type="button" class="nav-link" data-view="api">API</button>
         </nav>
@@ -117,6 +118,10 @@
             <div class="field">
               <label for="maxclicks-input">Click limit</label>
               <input id="maxclicks-input" type="number" min="0" placeholder="Unlimited">
+              <label class="checkbox-row compact-check">
+                <input type="checkbox" id="burn-after-read">
+                <span>One-time link (expire after 1 click)</span>
+              </label>
             </div>
             <div class="field field-utm-toggle">
               <label>UTM builder</label>
@@ -204,6 +209,87 @@
         </div>
         <div id="links-list" class="links-list">
           <div class="empty-state">No links yet. Paste a URL above to create your first short link.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== QR TOOLS VIEW ==================== -->
+    <section id="view-qr" class="hidden">
+      <div class="page-heading">
+        <div>
+          <h1>QR Tools</h1>
+          <p class="muted">Convert any link into a styled QR code — or scan/upload a QR image back to a link.</p>
+        </div>
+      </div>
+
+      <div class="qr-tools-grid">
+        <!-- Link -> QR -->
+        <div class="panel qr-tool-card">
+          <div class="panel-title-row">
+            <h2>Link → QR Code</h2>
+            <span class="muted small">Offline SVG / PNG</span>
+          </div>
+          <div class="field">
+            <label for="qr-gen-input">URL or text</label>
+            <input id="qr-gen-input" type="text" placeholder="https://snipc.onrender.com/docs" autocomplete="off">
+          </div>
+          <div class="qr-studio-options">
+            <label class="checkbox-row compact-check">
+              <input type="checkbox" id="qr-gen-round">
+              <span>Rounded dots</span>
+            </label>
+            <label class="checkbox-row compact-check">
+              <input type="checkbox" id="qr-gen-frame">
+              <span>"SCAN ME" frame</span>
+            </label>
+          </div>
+          <div class="qr-preview-wrap qr-studio-box">
+            <div id="qr-studio-canvas" class="qr-canvas-box"></div>
+            <div class="qr-url-label" id="qr-studio-label">Enter a URL above to generate</div>
+          </div>
+          <div class="qr-swatches" id="qr-studio-swatches">
+            <span class="muted small">Color</span>
+            <button type="button" class="swatch active" data-studio-color="#09090b" style="background:#09090b" title="Obsidian"></button>
+            <button type="button" class="swatch" data-studio-color="#1e3a5f" style="background:#1e3a5f" title="Slate Blue"></button>
+            <button type="button" class="swatch" data-studio-color="#14532d" style="background:#14532d" title="Forest"></button>
+            <button type="button" class="swatch" data-studio-color="#581c87" style="background:#581c87" title="Plum"></button>
+          </div>
+          <div class="qr-tool-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="qr-studio-svg">Download SVG</button>
+            <button type="button" class="btn btn-primary btn-sm" id="qr-studio-png">Download PNG</button>
+          </div>
+        </div>
+
+        <!-- QR -> Link -->
+        <div class="panel qr-tool-card">
+          <div class="panel-title-row">
+            <h2>QR Code → Link</h2>
+            <span class="muted small">Upload, paste, or camera</span>
+          </div>
+          <div id="qr-dropzone" class="qr-dropzone" tabindex="0">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <div class="qr-drop-title">Drop a QR image here</div>
+            <div class="muted small">PNG, JPG, WebP — or press <strong>Ctrl+V</strong> to paste a screenshot</div>
+            <input id="qr-file-input" type="file" accept="image/*" class="hidden">
+            <button type="button" class="btn btn-outline btn-sm" id="qr-pick-btn">Choose image</button>
+          </div>
+
+          <div class="qr-cam-row">
+            <button type="button" class="btn btn-outline btn-sm full-w" id="qr-cam-btn">Scan with camera</button>
+          </div>
+          <video id="qr-video" class="qr-video hidden" playsinline muted></video>
+
+          <div id="qr-scan-msg" class="inline-error hidden"></div>
+
+          <div id="qr-scan-result" class="qr-scan-result hidden">
+            <div class="result-kicker">Decoded content</div>
+            <div id="qr-scan-text" class="qr-scan-text"></div>
+            <div class="qr-tool-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="qr-scan-copy">Copy</button>
+              <a class="btn btn-outline btn-sm" id="qr-scan-open" href="#" target="_blank" rel="noopener noreferrer">Open</a>
+              <button type="button" class="btn btn-primary btn-sm" id="qr-scan-shorten">Shorten link</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>

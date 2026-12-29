@@ -30,6 +30,7 @@ typedef struct {
     char method[HTTP_MAX_METHOD];
     char path[HTTP_MAX_PATH];
     char host[HTTP_MAX_HOST];
+    char proto[16];
     char content_type[HTTP_MAX_CTYPE];
     size_t content_length;
     const char *body;

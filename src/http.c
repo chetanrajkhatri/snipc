@@ -72,6 +72,8 @@ static int parse_headers(char *header_block, HttpRequest *req) {
                 str_copy(req->content_type, sizeof(req->content_type), val);
             } else if (starts_with_icase(line, "Host") && line[4] == '\0') {
                 str_copy(req->host, sizeof(req->host), val);
+            } else if (starts_with_icase(line, "X-Forwarded-Proto") && line[17] == '\0') {
+                str_copy(req->proto, sizeof(req->proto), val);
             }
         }
 

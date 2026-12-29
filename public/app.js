@@ -277,23 +277,35 @@
       return best;
     }
 
-    function toSvgString(text, color = "#09090b") {
+    function toSvgString(text, color = "#09090b", opts = {}) {
       const matrix = generateMatrix(text);
       if (!matrix) return "";
       const quiet = 4;
-      const size = matrix.length + quiet * 2;
-      let paths = "";
+      const w = matrix.length + quiet * 2;
+      const frame = !!opts.frame;
+      const round = !!opts.round;
+      const h = frame ? w + 7 : w;
+      let shapes = "";
       for (let r = 0; r < matrix.length; r++) {
         for (let c = 0; c < matrix.length; c++) {
           if (matrix[r][c]) {
-            paths += `M${c + quiet},${r + quiet}h1v1h-1z`;
+            shapes += round
+              ? `<circle cx="${c + quiet + 0.5}" cy="${r + quiet + 0.5}" r="0.46" fill="${color}"/>`
+              : `M${c + quiet},${r + quiet}h1v1h-1z`;
           }
         }
       }
+      const body = round ? shapes : `<path d="${shapes}" fill="${color}"/>`;
+      const label = frame
+        ? `<rect x="2" y="${w}" width="${w - 4}" height="5.5" rx="1.4" fill="${color}"/>` +
+          `<text x="${w / 2}" y="${w + 3.85}" text-anchor="middle" fill="#ffffff" ` +
+          `font-family="system-ui,sans-serif" font-size="3" font-weight="700" letter-spacing="0.35">SCAN ME</text>`
+        : "";
       return (
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">` +
-        `<rect width="${size}" height="${size}" fill="#ffffff"/>` +
-        `<path d="${paths}" fill="${color}"/>` +
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" shape-rendering="${round ? "geometricPrecision" : "crispEdges"}">` +
+        `<rect width="${w}" height="${h}" fill="#ffffff"/>` +
+        body +
+        label +
         `</svg>`
       );
     }
@@ -445,20 +457,34 @@
    * ===================================================================== */
   const views = {
     links: $("view-links"),
+    qr: $("view-qr"),
     analytics: $("view-analytics"),
     api: $("view-api"),
   };
 
-  document.querySelectorAll(".nav-link").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.view;
-      document.querySelectorAll(".nav-link").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      Object.entries(views).forEach(([k, el]) => {
-        el.classList.toggle("hidden", k !== target);
-      });
-      if (target === "analytics") renderAnalytics();
+  function switchView(target) {
+    document.querySelectorAll(".nav-link").forEach((b) => {
+      b.classList.toggle("active", b.dataset.view === target);
     });
+    Object.entries(views).forEach(([k, el]) => {
+      el.classList.toggle("hidden", k !== target);
+    });
+    if (target === "analytics") renderAnalytics();
+    if (target !== "qr") stopQrCamera();
+  }
+
+  document.querySelectorAll(".nav-link").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  $("burn-after-read").addEventListener("change", () => {
+    if ($("burn-after-read").checked) {
+      maxClicksInput.value = "1";
+      maxClicksInput.disabled = true;
+    } else {
+      maxClicksInput.disabled = false;
+      if (maxClicksInput.value === "1") maxClicksInput.value = "";
+    }
   });
 
   /* Options & UTM toggles */
@@ -888,6 +914,8 @@
       tagInput.value = "";
       expiresSelect.value = "0";
       maxClicksInput.value = "";
+      maxClicksInput.disabled = false;
+      $("burn-after-read").checked = false;
       utmSource.value = "";
       utmMedium.value = "";
       utmCampaign.value = "";
@@ -993,9 +1021,9 @@
     $("qr-canvas-box").innerHTML = svg || "<p class='muted small'>URL too long for compact QR.</p>";
   }
 
-  document.querySelectorAll(".swatch").forEach((sw) => {
+  document.querySelectorAll("#qr-modal .swatch").forEach((sw) => {
     sw.addEventListener("click", () => {
-      document.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
+      document.querySelectorAll("#qr-modal .swatch").forEach((s) => s.classList.remove("active"));
       sw.classList.add("active");
       qrState.color = sw.dataset.color;
       renderQr();
@@ -1087,6 +1115,213 @@
     bd.addEventListener("click", (e) => {
       if (e.target === bd) bd.classList.add("hidden");
     });
+  });
+
+  /* =====================================================================
+   * QR Studio (Link -> QR) & QR Scanner (QR -> Link)
+   * ===================================================================== */
+  const studioState = { color: "#09090b" };
+  let qrCamStream = null;
+  let qrScanTimer = null;
+
+  function downloadSvg(svg, filename) {
+    if (!svg) return;
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(`Downloaded ${filename}`);
+  }
+
+  function downloadPng(svg, filename, size = 1024) {
+    if (!svg) return;
+    const img = new Image();
+    img.onload = () => {
+      const aspect = img.naturalHeight && img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = Math.round(size * aspect);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = filename;
+      a.click();
+      toast(`Downloaded ${filename}`);
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
+  function getStudioSvg() {
+    const val = $("qr-gen-input").value.trim();
+    if (!val) return "";
+    return QR.toSvgString(val, studioState.color, {
+      round: $("qr-gen-round").checked,
+      frame: $("qr-gen-frame").checked,
+    });
+  }
+
+  function renderStudioQr() {
+    const val = $("qr-gen-input").value.trim();
+    const box = $("qr-studio-canvas");
+    const lbl = $("qr-studio-label");
+    if (!val) {
+      box.innerHTML = "";
+      lbl.textContent = "Enter a URL above to generate";
+      return;
+    }
+    const svg = getStudioSvg();
+    box.innerHTML = svg || "<p class='muted small'>Text too long for compact QR (max ~100 chars).</p>";
+    lbl.textContent = val;
+  }
+
+  $("qr-gen-input").addEventListener("input", renderStudioQr);
+  $("qr-gen-round").addEventListener("change", renderStudioQr);
+  $("qr-gen-frame").addEventListener("change", renderStudioQr);
+  document.querySelectorAll("[data-studio-color]").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      document.querySelectorAll("[data-studio-color]").forEach((s) => s.classList.remove("active"));
+      sw.classList.add("active");
+      studioState.color = sw.dataset.studioColor;
+      renderStudioQr();
+    });
+  });
+  $("qr-studio-svg").addEventListener("click", () => downloadSvg(getStudioSvg(), "snipc-qr.svg"));
+  $("qr-studio-png").addEventListener("click", () => downloadPng(getStudioSvg(), "snipc-qr.png", 1024));
+
+  function showDecodedQr(text) {
+    const msg = $("qr-scan-msg");
+    msg.classList.add("hidden");
+    const res = $("qr-scan-result");
+    $("qr-scan-text").textContent = text;
+    const isUrl = /^https?:\/\//i.test(text);
+    const openEl = $("qr-scan-open");
+    openEl.classList.toggle("hidden", !isUrl);
+    if (isUrl) openEl.href = text;
+    $("qr-scan-shorten").classList.toggle("hidden", !isUrl);
+    res.classList.remove("hidden");
+    toast("QR code decoded");
+  }
+
+  function showScanError(text) {
+    const msg = $("qr-scan-msg");
+    msg.textContent = text;
+    msg.classList.remove("hidden");
+  }
+
+  async function decodeImageSource(source) {
+    if (!("BarcodeDetector" in window)) {
+      showScanError("QR scanning requires Chrome, Edge, or Android with BarcodeDetector support.");
+      return;
+    }
+    try {
+      const detector = new BarcodeDetector({ formats: ["qr_code"] });
+      const results = await detector.detect(source);
+      if (results && results.length > 0 && results[0].rawValue) {
+        showDecodedQr(results[0].rawValue);
+      } else {
+        showScanError("No QR code found in this image. Try a clearer crop.");
+      }
+    } catch {
+      showScanError("Could not decode QR code from this image.");
+    }
+  }
+
+  async function handleQrFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      showScanError("Please select a valid image file (PNG, JPG, WebP).");
+      return;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      await decodeImageSource(bitmap);
+      if (bitmap.close) bitmap.close();
+    } catch {
+      showScanError("Failed to read the selected image.");
+    }
+  }
+
+  const dropzone = $("qr-dropzone");
+  const fileInput = $("qr-file-input");
+  $("qr-pick-btn").addEventListener("click", (e) => { e.stopPropagation(); fileInput.click(); });
+  dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files && fileInput.files[0]) handleQrFile(fileInput.files[0]);
+  });
+  dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleQrFile(e.dataTransfer.files[0]);
+  });
+
+  document.addEventListener("paste", (e) => {
+    if (views.qr.classList.contains("hidden")) return;
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        handleQrFile(item.getAsFile());
+        break;
+      }
+    }
+  });
+
+  function stopQrCamera() {
+    if (qrScanTimer) { clearInterval(qrScanTimer); qrScanTimer = null; }
+    if (qrCamStream) {
+      qrCamStream.getTracks().forEach((t) => t.stop());
+      qrCamStream = null;
+    }
+    $("qr-video").classList.add("hidden");
+    $("qr-cam-btn").textContent = "Scan with camera";
+  }
+
+  $("qr-cam-btn").addEventListener("click", async () => {
+    if (qrCamStream) { stopQrCamera(); return; }
+    if (!("BarcodeDetector" in window) || !navigator.mediaDevices) {
+      showScanError("Camera QR scanning requires a supported browser (Chrome/Edge/Android) over HTTPS.");
+      return;
+    }
+    try {
+      $("qr-scan-msg").classList.add("hidden");
+      qrCamStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const video = $("qr-video");
+      video.srcObject = qrCamStream;
+      await video.play();
+      video.classList.remove("hidden");
+      $("qr-cam-btn").textContent = "Stop camera";
+      const detector = new BarcodeDetector({ formats: ["qr_code"] });
+      qrScanTimer = setInterval(async () => {
+        try {
+          const found = await detector.detect(video);
+          if (found && found.length > 0 && found[0].rawValue) {
+            stopQrCamera();
+            showDecodedQr(found[0].rawValue);
+          }
+        } catch {}
+      }, 350);
+    } catch {
+      showScanError("Camera access was denied or unavailable.");
+      stopQrCamera();
+    }
+  });
+
+  $("qr-scan-copy").addEventListener("click", () =>
+    copyText($("qr-scan-text").textContent, "Copied decoded QR content")
+  );
+  $("qr-scan-shorten").addEventListener("click", () => {
+    const val = $("qr-scan-text").textContent.trim();
+    if (!val) return;
+    switchView("links");
+    urlInput.value = val;
+    urlInput.focus();
+    toast("Ready to shorten decoded link");
   });
 
   /* Keyboard shortcuts */

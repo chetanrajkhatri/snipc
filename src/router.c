@@ -6,10 +6,58 @@
 #include <string.h>
 
 static void build_base_url(const HttpRequest *req, int port, char *out, size_t out_size) {
+    const char *scheme = (str_icmp(req->proto, "https") == 0) ? "https" : "http";
     if (is_valid_host(req->host)) {
-        snprintf(out, out_size, "http://%s", req->host);
+        snprintf(out, out_size, "%s://%s", scheme, req->host);
     } else {
         snprintf(out, out_size, "http://localhost:%d", port);
+    }
+}
+
+static void html_escape(char *dst, size_t dst_size, const char *src) {
+    size_t di = 0;
+    if (!dst || dst_size == 0) return;
+    if (!src) { dst[0] = '\0'; return; }
+    for (size_t si = 0; src[si] != '\0' && di + 6 < dst_size; si++) {
+        switch (src[si]) {
+            case '&':  memcpy(dst + di, "&amp;", 5);  di += 5; break;
+            case '<':  memcpy(dst + di, "&lt;", 4);   di += 4; break;
+            case '>':  memcpy(dst + di, "&gt;", 4);   di += 4; break;
+            case '"':  memcpy(dst + di, "&quot;", 6); di += 6; break;
+            default:   dst[di++] = src[si]; break;
+        }
+    }
+    dst[di] = '\0';
+}
+
+static void send_preview_page(socket_t sock, const LinkRecord *rec, const char *base_url) {
+    char esc_url[MAX_URL_LEN * 2];
+    char esc_title[MAX_TITLE_LEN * 2];
+    char esc_slug[MAX_SLUG_LEN * 2];
+    html_escape(esc_url, sizeof(esc_url), rec->target_url);
+    html_escape(esc_title, sizeof(esc_title), rec->title[0] ? rec->title : "Link Preview");
+    html_escape(esc_slug, sizeof(esc_slug), rec->slug);
+
+    char html[16384];
+    int len = snprintf(html, sizeof(html),
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        "<title>Preview /%s — SnipC</title>"
+        "<link rel=\"stylesheet\" href=\"/static/style.css\">"
+        "</head><body class=\"status-body\"><main class=\"status-card preview-card\">"
+        "<div class=\"status-code\">SAFE PREVIEW &middot; %s</div>"
+        "<h1>%s</h1>"
+        "<p class=\"preview-short\">%s/%s</p>"
+        "<div class=\"preview-dest\">%s</div>"
+        "<div class=\"preview-meta\">%lu clicks &middot; Created %s</div>"
+        "<div class=\"preview-actions\">"
+        "<a class=\"btn btn-outline\" href=\"/\">SnipC</a>"
+        "<a class=\"btn btn-primary\" href=\"%s\" rel=\"noopener noreferrer\">Continue to link</a>"
+        "</div></main></body></html>",
+        esc_slug, link_status_str(rec), esc_title, base_url, esc_slug,
+        esc_url, rec->clicks, rec->created_at, esc_url);
+    if (len > 0) {
+        http_send_response(sock, 200, "OK", "text/html; charset=utf-8", html, (size_t)len);
     }
 }
 
@@ -363,12 +411,25 @@ void router_handle(socket_t sock, const HttpRequest *req, LinkStore *store, int 
         return;
     }
 
-    /* Clean short URL redirect: GET /<slug> */
+    /* Clean short URL redirect & safe preview: GET /<slug> or GET /<slug>+ */
     if (strcmp(method, "GET") == 0 && path[0] == '/' && strchr(path + 1, '/') == NULL) {
-        const char *slug = path + 1;
-        if (is_valid_slug(slug)) {
-            LinkRecord *rec = store_find(store, slug);
+        char slug_buf[MAX_SLUG_LEN + 4];
+        str_copy(slug_buf, sizeof(slug_buf), path + 1);
+        size_t slen = strlen(slug_buf);
+        int is_preview = 0;
+        if (slen > 1 && slug_buf[slen - 1] == '+') {
+            is_preview = 1;
+            slug_buf[--slen] = '\0';
+        }
+        if (is_valid_slug(slug_buf)) {
+            LinkRecord *rec = store_find(store, slug_buf);
             if (rec) {
+                if (is_preview) {
+                    char base_url[160];
+                    build_base_url(req, port, base_url, sizeof(base_url));
+                    send_preview_page(sock, rec, base_url);
+                    return;
+                }
                 if (rec->paused) {
                     send_status_page(sock, 403, "Forbidden",
                                      "Link paused", "This short link is temporarily paused by its owner.");
@@ -385,7 +446,7 @@ void router_handle(socket_t sock, const HttpRequest *req, LinkStore *store, int 
             }
         }
         char msg[128];
-        snprintf(msg, sizeof(msg), "No short link matches /%s.", is_valid_slug(slug) ? slug : "unknown");
+        snprintf(msg, sizeof(msg), "No short link matches /%s.", is_valid_slug(slug_buf) ? slug_buf : "unknown");
         send_status_page(sock, 404, "Not Found", "Link not found", msg);
         return;
     }

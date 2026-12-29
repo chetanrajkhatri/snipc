@@ -6,7 +6,7 @@
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-52525b?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-**SnipC** is a fast, self-hosted URL shortener built from scratch in with zero external libraries or database servers. It ships with a built-in HTTP/1.1 socket server, clean short URLs, offline QR code generation, click analytics, expiration rules, and a clean light/dark web workspace.
+**SnipC** is a minimal, self-hosted link management platform with clean short URLs, dynamic QR codes (link ↔ QR), safe link previews (`/slug+`), click analytics, expiration controls, and a clean light/dark web workspace.
 
 ---
 
