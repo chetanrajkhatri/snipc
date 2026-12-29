@@ -1,109 +1,125 @@
-# SnipC — Clean URL Shortener in Pure C
+# SnipC
 
-> **Fast, clean URLs powered by pure C.**
+[![Build SnipC](https://github.com/chetanrajkhatri/snipc/actions/workflows/ci.yml/badge.svg)](https://github.com/chetanrajkhatri/snipc/actions/workflows/ci.yml)
+![C11](https://img.shields.io/badge/language-C11-18181b?style=flat-square)
+![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-52525b?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-SnipC is a self-contained URL shortener website built with **simple, portable C11** (zero external libraries or database servers) and a clean HTML/CSS/JS dashboard.
+**SnipC** is a fast, self-hosted URL shortener built from scratch in **pure C11** with zero external libraries or database servers. It ships with a built-in HTTP/1.1 socket server, clean short URLs, offline QR code generation, click analytics, expiration rules, and a clean light/dark web workspace.
 
 ---
 
 ## Features
 
-- **Clean URLs:** `http://localhost:8080/a7K9mP` redirects directly with `302 Found` (no `?id=` query strings).
-- **Custom Aliases:** Create readable links like `http://localhost:8080/github`.
-- **Click Analytics:** Counts every redirect and displays live totals in the web UI.
-- **Persistent Storage:** Saves links atomically to `data/links.db` (tab-separated plain text).
-- **REST API:** Accepts both JSON (`application/json`) and form-encoded (`application/x-www-form-urlencoded`) payloads.
-- **Cross-Platform:** Compiles cleanly on Windows (Winsock2) and Linux/macOS (POSIX sockets).
-- **Security-First C:** URL scheme validation (`http://`/`https://`), control-character rejection, allowlisted static files, JSON escaping, bounded buffers (`snprintf`), receive timeouts, and XSS-safe DOM rendering.
+- **Clean Short URLs:** `http://localhost:8080/a7K9mP` redirects via `302 Found` (no `?id=` query strings).
+- **Custom Aliases:** Create readable slugs like `http://localhost:8080/docs` with collision & reserved-word checks.
+- **Expiration & Click Caps:** Auto-expire links by date (`24h`, `7d`, `30d`, `90d`) or max clicks, serving a clean `410 Gone` page.
+- **Dynamic Editing & Pause/Resume:** Update destination URL, title, tag, expiration, or click limit without changing the short URL; pause links anytime (`403` status page).
+- **Offline QR Codes:** Built-in client-side SVG QR encoder (zero external APIs) with color presets and **SVG / PNG download**.
+- **UTM Campaign Builder:** Append `utm_source`, `utm_medium`, and `utm_campaign` right from the creator drawer.
+- **Analytics & CSV Export:** Live click counts, top links chart, tag breakdown, status summary, and one-click `GET /api/export` CSV download.
+- **Bulk Management:** Multi-select pause, resume, delete, live search (`Ctrl+K`), tag & status filters, and sorting.
+- **Persistent Storage:** Atomic tab-separated storage (`data/links.db`) — human-readable and crash-safe (no SQLite required).
+- **Cross-Platform C11:** Compiles cleanly with `-std=c11 -Wall -Wextra -Wpedantic -O2` on **Linux, macOS, and Windows (Winsock2)**.
 
 ---
 
-## Project Structure
+## Quick Start
 
-```text
-snipc/
-├── src/
-│   ├── main.c       # Socket setup, accept loop, CLI arguments
-│   ├── http.h / .c  # HTTP/1.1 request parser & response builder
-│   ├── router.h / .c# Clean URL routing, static allowlist, REST API
-│   ├── store.h / .c # Dynamic array + atomic TSV file persistence
-│   └── util.h / .c  # Base62 generator, validation, URL decode, JSON escape
-├── public/
-│   ├── index.html   # Clean web dashboard
-│   ├── style.css    # Responsive light/dark UI styling
-│   └── app.js       # Fetch API client & copy/filter/delete logic
-├── data/
-│   └── .gitkeep     # Persistent storage folder (creates links.db)
-├── build.bat        # One-click Windows build (GCC / Clang / MSVC)
-├── Makefile         # Linux / macOS / MinGW build file
-└── README.md
-```
-
----
-
-## Clean URL & API Routes
-
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Web workspace (`Links`, `Analytics`, `API`) |
-| `GET` | `/<slug>` | `302 Found` redirect (`403` if paused, `410` if expired/capped) |
-| `POST` | `/api/shorten` | Create short URL (`url`, `slug`, `title`, `tag`, `expires_days`, `max_clicks`) |
-| `GET` | `/api/links` | List all links with metadata, status, and click stats |
-| `PATCH` / `PUT` | `/api/links/<slug>` | Update URL, title, tag, expiration, click limit, or pause state |
-| `DELETE` | `/api/links/<slug>` | Delete a link |
-| `GET` | `/api/export` | Download all links and analytics as CSV |
-| `GET` | `/api/health` | Health check and link count |
-
----
-
-## Build & Run
-
-### Windows
-
-1. If you don't have a C compiler yet, install MinGW-w64 GCC via winget:
-   ```powershell
-   winget install BrechtSanders.WinLibs.POSIX.UCRT
-   ```
-   (Restart your terminal afterwards so `gcc` is on `PATH`.)
-2. Build and run:
-   ```powershell
-   .\build.bat
-   .\snipc.exe 8080
-   ```
-
-### Linux / macOS
+### GitHub Codespaces / Linux / macOS
 
 ```bash
+git clone https://github.com/chetanrajkhatri/snipc.git
+cd snipc
 make
 ./snipc 8080
 ```
 
-Then open **http://localhost:8080** in your browser.
+### Windows (MinGW-w64 / Clang / MSVC)
+
+```powershell
+git clone https://github.com/chetanrajkhatri/snipc.git
+cd snipc
+.\build.bat
+.\snipc.exe 8080
+```
+
+Open **http://localhost:8080** in your browser.  
+Custom port and database path: `./snipc 9000 data/custom.db`
 
 ---
 
-## Quick API Test (`curl`)
+## Clean URL & REST API
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Web workspace (`Links`, `Analytics`, `API`) |
+| `GET` | `/<slug>` | `302 Found` redirect (`403` paused, `410` expired/capped, `404` missing) |
+| `POST` | `/api/shorten` | Create a link (`url`, `slug`, `title`, `tag`, `expires_days`, `max_clicks`) |
+| `GET` | `/api/links` | List all links with status and click metadata |
+| `PATCH` / `PUT` | `/api/links/<slug>` | Update destination, title, tag, expiration, click limit, or pause state |
+| `DELETE` | `/api/links/<slug>` | Delete a link |
+| `GET` | `/api/export` | Export all links and analytics as CSV |
+| `GET` | `/api/health` | Health check and total link count |
+
+### Example (`curl`)
 
 ```bash
-# Shorten with custom alias
+# Create a link with custom alias, tag, expiration & click limit
 curl -X POST http://localhost:8080/api/shorten \
   -H "Content-Type: application/json" \
-  -d '{"url":"https://www.kernel.org","slug":"linux"}'
+  -d '{"url":"https://www.kernel.org","slug":"linux","title":"Linux Kernel","tag":"Docs","expires_days":30,"max_clicks":500}'
 
-# Inspect clean URL redirect
+# Follow redirect header
 curl -i http://localhost:8080/linux
 
-# List all links
-curl http://localhost:8080/api/links
+# Pause a link
+curl -X PATCH http://localhost:8080/api/links/linux \
+  -H "Content-Type: application/json" \
+  -d '{"paused":true}'
 
-# Delete link
-curl -X DELETE http://localhost:8080/api/links/linux
+# Export analytics as CSV
+curl -O http://localhost:8080/api/export
 ```
 
 ---
 
-## Custom Port & Database File
+## Project Architecture
 
-```bash
-./snipc 9000 data/my_links.db
+```text
+snipc/
+├── src/
+│   ├── main.c         # Socket listener (Winsock2 / POSIX), timeouts, CLI flags
+│   ├── http.h / .c    # Bounded HTTP/1.1 parser & response builders
+│   ├── router.h / .c  # Clean URL routing, allowlisted static files, REST API
+│   ├── store.h / .c   # Dynamic array + atomic TSV persistence (data/links.db)
+│   └── util.h / .c    # Base62 slugs, validation, JSON/CSV escaping, UTC time
+├── public/
+│   ├── index.html     # Clean light/dark link workspace
+│   ├── style.css      # Minimal neutral design system
+│   └── app.js         # API client, bulk actions, analytics, offline QR generator
+├── data/
+│   └── .gitkeep       # Runtime storage directory (creates links.db automatically)
+├── .github/workflows/
+│   └── ci.yml         # Automated GCC (Linux) & MinGW-w64 (Windows) builds
+├── Makefile
+├── build.bat
+└── LICENSE
 ```
+
+---
+
+## Security Design
+
+- **URL scheme allowlist:** Only `http://` and `https://` accepted (blocks `javascript:`, `data:`, `file:`).
+- **Header & delimiter injection protection:** Rejects ASCII control characters in URLs and sanitizes text fields stored in `data/links.db`.
+- **Path traversal prevention:** Static files served through an explicit allowlist (`index.html`, `style.css`, `app.js`).
+- **Bounded memory & timeouts:** Strict `Content-Length` overflow guards, `snprintf` everywhere, and `SO_RCVTIMEO` socket timeouts.
+- **XSS protection:** Safe DOM creation (`textContent`) on the frontend and proper JSON/CSV escaping on the backend.
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
