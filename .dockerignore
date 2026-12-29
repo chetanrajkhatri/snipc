@@ -1,0 +1,9 @@
+.git
+.github
+build.bat
+data/*.db
+data/*.tmp
+snipc
+snipc.exe
+*.o
+*.obj
