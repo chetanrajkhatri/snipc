@@ -56,6 +56,7 @@ Custom port and database path: `./snipc 9000 data/custom.db`
 | :--- | :--- | :--- |
 | `GET` | `/` | Web workspace (`Links`, `Analytics`, `API`) |
 | `GET` | `/<slug>` | `302 Found` redirect (`403` paused, `410` expired/capped, `404` missing) |
+| `GET` | `/<slug>+` | Safe link preview page showing destination URL and metadata before redirecting |
 | `POST` | `/api/shorten` | Create a link (`url`, `slug`, `title`, `tag`, `expires_days`, `max_clicks`) |
 | `GET` | `/api/links` | List all links with status and click metadata |
 | `PATCH` / `PUT` | `/api/links/<slug>` | Update destination, title, tag, expiration, click limit, or pause state |
