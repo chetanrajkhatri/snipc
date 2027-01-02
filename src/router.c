@@ -30,6 +30,12 @@ static void html_escape(char *dst, size_t dst_size, const char *src) {
     dst[di] = '\0';
 }
 
+static const char *link_status_str(const LinkRecord *rec) {
+    if (rec->paused) return "paused";
+    if (store_is_expired(rec)) return "expired";
+    return "active";
+}
+
 static void send_preview_page(socket_t sock, const LinkRecord *rec, const char *base_url) {
     char esc_url[MAX_URL_LEN * 2];
     char esc_title[MAX_TITLE_LEN * 2];
@@ -59,12 +65,6 @@ static void send_preview_page(socket_t sock, const LinkRecord *rec, const char *
     if (len > 0) {
         http_send_response(sock, 200, "OK", "text/html; charset=utf-8", html, (size_t)len);
     }
-}
-
-static const char *link_status_str(const LinkRecord *rec) {
-    if (rec->paused) return "paused";
-    if (store_is_expired(rec)) return "expired";
-    return "active";
 }
 
 static void send_status_page(socket_t sock, int code, const char *reason,
