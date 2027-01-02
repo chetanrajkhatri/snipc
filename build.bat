@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-set "SRCS=src\main.c src\http.c src\router.c src\store.c src\util.c"
+set "SRCS=src\main.c src\http.c src\router.c src\store.c src\ui.c src\util.c"
 
 where gcc >nul 2>nul
 if %errorlevel%==0 (

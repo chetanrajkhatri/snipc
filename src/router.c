@@ -1,4 +1,5 @@
 #include "router.h"
+#include "ui.h"
 #include "util.h"
 
 #include <stdio.h>
@@ -14,75 +15,10 @@ static void build_base_url(const HttpRequest *req, int port, char *out, size_t o
     }
 }
 
-static void html_escape(char *dst, size_t dst_size, const char *src) {
-    size_t di = 0;
-    if (!dst || dst_size == 0) return;
-    if (!src) { dst[0] = '\0'; return; }
-    for (size_t si = 0; src[si] != '\0' && di + 6 < dst_size; si++) {
-        switch (src[si]) {
-            case '&':  memcpy(dst + di, "&amp;", 5);  di += 5; break;
-            case '<':  memcpy(dst + di, "&lt;", 4);   di += 4; break;
-            case '>':  memcpy(dst + di, "&gt;", 4);   di += 4; break;
-            case '"':  memcpy(dst + di, "&quot;", 6); di += 6; break;
-            default:   dst[di++] = src[si]; break;
-        }
-    }
-    dst[di] = '\0';
-}
-
 static const char *link_status_str(const LinkRecord *rec) {
     if (rec->paused) return "paused";
     if (store_is_expired(rec)) return "expired";
     return "active";
-}
-
-static void send_preview_page(socket_t sock, const LinkRecord *rec, const char *base_url) {
-    char esc_url[MAX_URL_LEN * 2];
-    char esc_title[MAX_TITLE_LEN * 2];
-    char esc_slug[MAX_SLUG_LEN * 2];
-    html_escape(esc_url, sizeof(esc_url), rec->target_url);
-    html_escape(esc_title, sizeof(esc_title), rec->title[0] ? rec->title : "Link Preview");
-    html_escape(esc_slug, sizeof(esc_slug), rec->slug);
-
-    char html[16384];
-    int len = snprintf(html, sizeof(html),
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        "<title>Preview /%s — SnipC</title>"
-        "<link rel=\"stylesheet\" href=\"/static/style.css\">"
-        "</head><body class=\"status-body\"><main class=\"status-card preview-card\">"
-        "<div class=\"status-code\">SAFE PREVIEW &middot; %s</div>"
-        "<h1>%s</h1>"
-        "<p class=\"preview-short\">%s/%s</p>"
-        "<div class=\"preview-dest\">%s</div>"
-        "<div class=\"preview-meta\">%lu clicks &middot; Created %s</div>"
-        "<div class=\"preview-actions\">"
-        "<a class=\"btn btn-outline\" href=\"/\">SnipC</a>"
-        "<a class=\"btn btn-primary\" href=\"%s\" rel=\"noopener noreferrer\">Continue to link</a>"
-        "</div></main></body></html>",
-        esc_slug, link_status_str(rec), esc_title, base_url, esc_slug,
-        esc_url, rec->clicks, rec->created_at, esc_url);
-    if (len > 0) {
-        http_send_response(sock, 200, "OK", "text/html; charset=utf-8", html, (size_t)len);
-    }
-}
-
-static void send_status_page(socket_t sock, int code, const char *reason,
-                             const char *heading, const char *message) {
-    char html[1536];
-    int len = snprintf(html, sizeof(html),
-        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        "<title>%d - SnipC</title>"
-        "<link rel=\"stylesheet\" href=\"/static/style.css\">"
-        "</head><body class=\"status-body\"><main class=\"status-card\">"
-        "<div class=\"status-code\">%d</div>"
-        "<h1>%s</h1><p>%s</p>"
-        "<a class=\"btn btn-primary\" href=\"/\">Return to SnipC</a>"
-        "</main></body></html>",
-        code, code, heading, message);
-    if (len < 0) return;
-    http_send_response(sock, code, reason, "text/html; charset=utf-8", html, (size_t)len);
 }
 
 static int format_link_json(const LinkRecord *rec, const char *base_url, char *out, size_t out_size) {
@@ -367,27 +303,99 @@ static void handle_delete(socket_t sock, const char *slug, LinkStore *store) {
     }
 }
 
+static void handle_ui_shorten(socket_t sock, const HttpRequest *req,
+                              LinkStore *store, int port) {
+    char base_url[160];
+    build_base_url(req, port, base_url, sizeof(base_url));
+
+    char url[MAX_URL_LEN] = {0};
+    char custom_slug[MAX_SLUG_LEN] = {0};
+    char title[MAX_TITLE_LEN] = {0};
+    char tag[MAX_TAG_LEN] = {0};
+    char exp_str[16] = {0};
+    char max_str[16] = {0};
+    char expires_at[MAX_TIME_LEN] = {0};
+
+    form_get_value(req->body, "url", url, sizeof(url));
+    form_get_value(req->body, "slug", custom_slug, sizeof(custom_slug));
+    form_get_value(req->body, "title", title, sizeof(title));
+    form_get_value(req->body, "tag", tag, sizeof(tag));
+    form_get_value(req->body, "expires_days", exp_str, sizeof(exp_str));
+    form_get_value(req->body, "max_clicks", max_str, sizeof(max_str));
+
+    long expires_days = exp_str[0] ? strtol(exp_str, NULL, 10) : 0;
+    long max_clicks = max_str[0] ? strtol(max_str, NULL, 10) : 0;
+    if (expires_days > 0 && expires_days <= 3650) {
+        format_utc_plus_days(expires_at, sizeof(expires_at), (int)expires_days);
+    }
+    if (max_clicks < 0) max_clicks = 0;
+
+    if (!is_valid_url(url)) {
+        ui_send_dashboard(sock, store, base_url, "Please enter a valid http:// or https:// URL.");
+        return;
+    }
+    if (custom_slug[0] != '\0' && !is_valid_slug(custom_slug)) {
+        ui_send_dashboard(sock, store, base_url,
+                          "Custom alias must be 2-32 letters, numbers, '-' or '_' and not reserved.");
+        return;
+    }
+
+    LinkCreateInput in;
+    in.target_url = url;
+    in.custom_slug = custom_slug;
+    in.title = title;
+    in.tag = tag;
+    in.expires_at = expires_at;
+    in.max_clicks = (unsigned long)max_clicks;
+
+    int rc = store_add(store, &in, NULL);
+    if (rc == -1) {
+        ui_send_dashboard(sock, store, base_url, "That custom alias is already taken.");
+        return;
+    }
+    if (rc != 0) {
+        ui_send_dashboard(sock, store, base_url, "Could not save short link.");
+        return;
+    }
+    http_send_redirect(sock, "/");
+}
+
 void router_handle(socket_t sock, const HttpRequest *req, LinkStore *store, int port) {
     const char *path = req->path;
     const char *method = req->method;
 
     if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
-        if (http_send_file(sock, "public/index.html", "text/html; charset=utf-8") != 0) {
-            const char *msg = "Missing public/index.html";
-            http_send_response(sock, 500, "Internal Server Error", "text/plain", msg, strlen(msg));
-        }
+        char base_url[160];
+        build_base_url(req, port, base_url, sizeof(base_url));
+        ui_send_dashboard(sock, store, base_url, NULL);
         return;
     }
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/static/style.css") == 0) {
-        if (http_send_file(sock, "public/style.css", "text/css; charset=utf-8") != 0) {
-            http_send_response(sock, 404, "Not Found", "text/plain", "Not Found", 9);
-        }
+    if (strcmp(method, "POST") == 0 && strcmp(path, "/ui/shorten") == 0) {
+        handle_ui_shorten(sock, req, store, port);
         return;
     }
-    if (strcmp(method, "GET") == 0 && strcmp(path, "/static/app.js") == 0) {
-        if (http_send_file(sock, "public/app.js", "application/javascript; charset=utf-8") != 0) {
-            http_send_response(sock, 404, "Not Found", "text/plain", "Not Found", 9);
+    if (strcmp(method, "POST") == 0 && strncmp(path, "/ui/links/", 10) == 0) {
+        char slug_buf[MAX_SLUG_LEN] = {0};
+        const char *rest = path + 10;
+        const char *slash = strchr(rest, '/');
+        if (slash && (size_t)(slash - rest) < sizeof(slug_buf)) {
+            memcpy(slug_buf, rest, (size_t)(slash - rest));
+            slug_buf[slash - rest] = '\0';
+            if (is_valid_slug(slug_buf)) {
+                if (strcmp(slash, "/toggle") == 0) {
+                    LinkRecord *rec = store_find(store, slug_buf);
+                    if (rec) store_update(store, rec, NULL, NULL, NULL, NULL, 0, 0, 1, !rec->paused);
+                    http_send_redirect(sock, "/");
+                    return;
+                }
+                if (strcmp(slash, "/delete") == 0) {
+                    store_delete(store, slug_buf);
+                    http_send_redirect(sock, "/");
+                    return;
+                }
+            }
         }
+        ui_send_status(sock, 404, "Not Found", "Not found", "Invalid link action.");
         return;
     }
     if (strcmp(method, "GET") == 0 && strcmp(path, "/favicon.ico") == 0) {
@@ -437,17 +445,17 @@ void router_handle(socket_t sock, const HttpRequest *req, LinkStore *store, int 
                 if (is_preview) {
                     char base_url[160];
                     build_base_url(req, port, base_url, sizeof(base_url));
-                    send_preview_page(sock, rec, base_url);
+                    ui_send_preview(sock, rec, base_url);
                     return;
                 }
                 if (rec->paused) {
-                    send_status_page(sock, 403, "Forbidden",
-                                     "Link paused", "This short link is temporarily paused by its owner.");
+                    ui_send_status(sock, 403, "Forbidden",
+                                   "Link paused", "This short link is temporarily paused by its owner.");
                     return;
                 }
                 if (store_is_expired(rec)) {
-                    send_status_page(sock, 410, "Gone",
-                                     "Link expired", "This short link has reached its expiration date or click limit.");
+                    ui_send_status(sock, 410, "Gone",
+                                   "Link expired", "This short link has reached its expiration date or click limit.");
                     return;
                 }
                 store_record_click(store, rec);
@@ -457,7 +465,7 @@ void router_handle(socket_t sock, const HttpRequest *req, LinkStore *store, int 
         }
         char msg[128];
         snprintf(msg, sizeof(msg), "No short link matches /%s.", is_valid_slug(slug_buf) ? slug_buf : "unknown");
-        send_status_page(sock, 404, "Not Found", "Link not found", msg);
+        ui_send_status(sock, 404, "Not Found", "Link not found", msg);
         return;
     }
 

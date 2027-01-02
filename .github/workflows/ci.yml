@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile with MinGW-w64
-        run: gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o snipc.exe src/main.c src/http.c src/router.c src/store.c src/util.c -lws2_32
+        run: gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o snipc.exe src/main.c src/http.c src/router.c src/store.c src/ui.c src/util.c -lws2_32
       - name: Run unit tests
         run: |
           gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o test_snipc.exe tests/test_snipc.c src/store.c src/util.c

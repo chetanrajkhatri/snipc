@@ -93,17 +93,16 @@ snipc/
 ├── src/
 │   ├── main.c         # Socket listener (Winsock2 / POSIX), timeouts, CLI flags
 │   ├── http.h / .c    # Bounded HTTP/1.1 parser & response builders
-│   ├── router.h / .c  # Clean URL routing, allowlisted static files, REST API
+│   ├── router.h / .c  # Clean URL routing, SSR form handlers, REST API
+│   ├── ui.h / .c      # 100% pure C server-side rendered HTML/CSS UI
 │   ├── store.h / .c   # Dynamic array + atomic TSV persistence (data/links.db)
 │   └── util.h / .c    # Base62 slugs, validation, JSON/CSV escaping, UTC time
-├── public/
-│   ├── index.html     # Clean light/dark link workspace
-│   ├── style.css      # Minimal neutral design system
-│   └── app.js         # API client, bulk actions, analytics, offline QR generator
+├── tests/
+│   └── test_snipc.c   # C11 unit test suite (`make test`)
 ├── data/
 │   └── .gitkeep       # Runtime storage directory (creates links.db automatically)
 ├── .github/workflows/
-│   └── ci.yml         # Automated GCC (Linux) & MinGW-w64 (Windows) builds
+│   └── ci.yml         # Automated GCC (Linux) & MinGW-w64 (Windows) builds + tests
 ├── Makefile
 ├── build.bat
 └── LICENSE
