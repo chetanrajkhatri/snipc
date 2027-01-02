@@ -50,6 +50,15 @@ static void test_parsing_and_escaping(void) {
     TEST_ASSERT(json_get_long("{\"paused\":false}", "paused", &num));
     TEST_ASSERT(num == 0);
 
+    /* Escaped key/value patterns inside string values must not spoof top-level keys. */
+    TEST_ASSERT(!json_get_long("{\"title\":\"check \\\"paused\\\":true\",\"url\":\"https://a.com\"}",
+                               "paused", &num));
+    TEST_ASSERT(!json_get_string("{\"title\":\"x \\\"slug\\\":\\\"evil\\\"\",\"url\":\"https://a.com\"}",
+                                 "slug", buf, sizeof(buf)));
+    TEST_ASSERT(json_get_string("{\"title\":\"x \\\"slug\\\":\\\"evil\\\"\",\"slug\":\"good\"}",
+                                "slug", buf, sizeof(buf)));
+    TEST_ASSERT(strcmp(buf, "good") == 0);
+
     TEST_ASSERT(form_get_value("url=https%3A%2F%2Fa.com%2Fhi+there&slug=hi",
                                "url", buf, sizeof(buf)));
     TEST_ASSERT(strcmp(buf, "https://a.com/hi there") == 0);
