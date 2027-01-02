@@ -247,6 +247,11 @@ static void handle_shorten(socket_t sock, const HttpRequest *req,
                        "{\"error\":\"Custom alias must be 2-32 letters, numbers, '-' or '_' and not a reserved word.\"}");
         return;
     }
+    if (!is_valid_iso_time(expires_at)) {
+        http_send_json(sock, 400, "Bad Request",
+                       "{\"error\":\"Invalid expires_at timestamp; expected YYYY-MM-DDTHH:MM:SSZ.\"}");
+        return;
+    }
 
     LinkCreateInput in;
     in.target_url = url;
@@ -261,6 +266,11 @@ static void handle_shorten(socket_t sock, const HttpRequest *req,
     if (rc == -1) {
         http_send_json(sock, 409, "Conflict",
                        "{\"error\":\"That custom alias is already taken.\"}");
+        return;
+    }
+    if (rc == -3) {
+        http_send_json(sock, 400, "Bad Request",
+                       "{\"error\":\"Invalid link parameters.\"}");
         return;
     }
     if (rc != 0 || !created) {
