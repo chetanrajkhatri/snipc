@@ -200,23 +200,59 @@ int form_get_value(const char *body, const char *key, char *out, size_t out_size
     return 0;
 }
 
+static const char *skip_json_string(const char *p) {
+    /* p must point at opening '"' */
+    if (!p || *p != '"') return p;
+    p++;
+    while (*p) {
+        if (*p == '\\' && p[1]) {
+            p += 2;
+        } else if (*p == '"') {
+            return p + 1;
+        } else {
+            p++;
+        }
+    }
+    return p;
+}
+
 static const char *find_json_value(const char *json, const char *key) {
     if (!json || !key) return NULL;
-    char pattern[128];
-    int plen = snprintf(pattern, sizeof(pattern), "\"%s\"", key);
-    if (plen <= 0 || (size_t)plen >= sizeof(pattern)) return NULL;
+    size_t key_len = strlen(key);
+    if (key_len == 0) return NULL;
 
     const char *p = json;
-    while ((p = strstr(p, pattern)) != NULL) {
-        const char *after = p + plen;
-        while (*after == ' ' || *after == '\t' || *after == '\r' || *after == '\n') after++;
-        if (*after != ':') {
-            p = after;
-            continue;
+    int depth = 0;
+
+    while (*p) {
+        if (*p == '{') {
+            depth++;
+            p++;
+        } else if (*p == '}') {
+            if (depth > 0) depth--;
+            p++;
+        } else if (*p == '"') {
+            const char *str_start = p + 1;
+            const char *after_str = skip_json_string(p);
+            if (after_str > str_start && after_str[-1] == '"' && depth == 1) {
+                size_t raw_len = (size_t)((after_str - 1) - str_start);
+                const char *after = after_str;
+                while (*after == ' ' || *after == '\t' || *after == '\r' || *after == '\n') {
+                    after++;
+                }
+                if (*after == ':' && raw_len == key_len &&
+                    strncmp(str_start, key, key_len) == 0) {
+                    after++;
+                    while (*after == ' ' || *after == '\t' || *after == '\r' || *after == '\n') {
+                        after++;
+                    }
+                    return after;
+                }
+            }
+            p = after_str;
+        } else {
+            p++;
         }
-        after++;
-        while (*after == ' ' || *after == '\t' || *after == '\r' || *after == '\n') after++;
-        return after;
     }
     return NULL;
 }
