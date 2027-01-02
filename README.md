@@ -1,16 +1,15 @@
 # SnipC
 
 [![Build SnipC](https://github.com/chetanrajkhatri/link-shortener-snipc/actions/workflows/ci.yml/badge.svg)](https://github.com/chetanrajkhatri/link-shortener-snipc/actions/workflows/ci.yml)
-![C11](https://img.shields.io/badge/language-C11-18181b?style=flat-square)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-16a34a?style=flat-square)
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-52525b?style=flat-square)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-**SnipC** is a self-hosted URL shortener built in **100% pure C11** with zero external dependencies and a server-side rendered web UI.
+**SnipC** is a fast, self-hosted URL shortener with zero external dependencies and a server-side rendered web UI.
 
 ## Overview
 
-- **Pure C11 Server & UI:** Server-rendered HTML/CSS dashboard (`src/ui.c`) with no JavaScript or third-party runtime dependencies.
+- **Server-Rendered Web UI:** Built-in HTML/CSS dashboard (`src/ui.c`) with no client-side build step or third-party runtime dependencies.
 - **Clean Redirects & Previews:** `GET /<slug>` issues a `302 Found` redirect; `GET /<slug>+` renders a safe destination preview before redirecting.
 - **Link Lifecycle Controls:** Custom aliases, titles, tags, expiration dates, click limits (`410 Gone`), and pause/resume (`403 Forbidden`).
 - **Atomic Persistence:** Crash-safe, human-readable tab-separated storage (`data/links.db`).
@@ -52,7 +51,7 @@ Run tests with `make test`, then open **http://localhost:8080**.
 
 ```text
 src/       main.c, http.c, router.c, ui.c, store.c, util.c
-tests/     test_snipc.c (C11 unit test suite)
+tests/     test_snipc.c (unit test suite)
 data/      runtime links.db storage
 ```
 
