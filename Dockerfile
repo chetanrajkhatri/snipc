@@ -10,7 +10,6 @@ RUN make
 FROM alpine:3.20
 WORKDIR /app
 COPY --from=builder /app/snipc ./snipc
-COPY public/ ./public/
 RUN mkdir -p data
 
 ENV PORT=8080
