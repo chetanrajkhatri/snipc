@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile with GCC (strict warnings)
         run: make
+      - name: Run unit tests
+        run: make test
 
   build-windows:
     runs-on: windows-latest
@@ -19,3 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile with MinGW-w64
         run: gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o snipc.exe src/main.c src/http.c src/router.c src/store.c src/util.c -lws2_32
+      - name: Run unit tests
+        run: |
+          gcc -std=c11 -Wall -Wextra -Wpedantic -O2 -o test_snipc.exe tests/test_snipc.c src/store.c src/util.c
+          .\test_snipc.exe
